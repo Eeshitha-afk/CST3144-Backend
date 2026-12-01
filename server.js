@@ -16,6 +16,11 @@ app.use(function(req, res, next) {
 const imagePath = path.resolve(__dirname, 'static');
 app.use('/images', express.static(imagePath));
 
+app.use('/images', function(req, res) {
+    res.status(404);
+    res.send('Image file not found!');
+});
+
 app.get('/', function(req, res) {
     res.send('CST3144 backend is running.');
 });
