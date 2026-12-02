@@ -107,6 +107,73 @@ app.post('/orders', express.json(), async function(req, res) {
     }
 });
 
+app.use('/lessons/:id', function(req, res, next) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+
+    if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods', 'PUT');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        res.sendStatus(204);
+        return;
+    }
+
+    next();
+});
+
+app.put('/lessons/:id', express.json(), async function(req, res) {
+    if (!db) {
+        res.status(503).json({ error: 'MongoDB is not configured.' });
+        return;
+    }
+
+    const id = Number(req.params.id);
+    if (!/^[0-9]+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) {
+        res.status(400).json({ error: 'Provide a valid lesson ID.' });
+        return;
+    }
+    
+    // topic, space i use subject, spaces
+
+    const fields = Object.keys(changes);
+    const validChanges = fields.length > 0 && fields.every(function(field) {
+        const value = changes[field];
+        // some basic validatuion
+        switch (field) {
+            case 'subject':
+            case 'location':
+            case 'icon':
+                return typeof value === 'string' && value.trim() !== '';
+            case 'price':
+                return Number.isFinite(value) && value >= 0;
+            case 'spaces':
+                return Number.isSafeInteger(value) && value >= 0;
+            case 'rating':
+                return Number.isInteger(value) && value >= 0 && value <= 5;
+            default:
+                return false;
+        }
+    });
+
+    if (!validChanges) {
+        res.status(400).json({ error: 'Provide a valid subject, location, price, spaces, rating or icon.' });
+        return;
+    }
+
+    try {
+        const result = await db.collection('lesson').updateOne({ id: id }, { $set: changes });
+
+        if (result.matchedCount === 0) {
+            res.status(404).json({ error: 'Lesson not found.' });
+            return;
+        }
+
+        res.json({ message: 'Lesson updated.' });
+    } catch (error) {
+        console.error('Could not update lesson in MongoDB:', error.message);
+        res.status(500).json({ error: 'Could not update lesson.' });
+    }
+});
+
 app.use(function(req, res) {
     res.status(404).send('File not found!');
 });

@@ -18,3 +18,5 @@ Send these GET requests in Postman or open the URLs in a browser.
 
 - `http://localhost:3000/images/Chess_Image.jpeg` returns `200` and displays the chess image.
 - `http://localhost:3000/images/missing.jpeg` returns `404` with `Image file not found!`.
+
+To perform the same actions on the deployed server the Render url must be used instead of the localhost address.
