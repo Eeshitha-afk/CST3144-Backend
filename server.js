@@ -134,6 +134,8 @@ app.put('/lessons/:id', express.json(), async function(req, res) {
     
     // topic, space i use subject, spaces
 
+    const changes = req.body;
+
     const fields = Object.keys(changes);
     const validChanges = fields.length > 0 && fields.every(function(field) {
         const value = changes[field];
