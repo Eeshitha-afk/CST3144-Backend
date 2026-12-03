@@ -13,6 +13,18 @@ app.use(function(req, res, next) {
     next();
 });
 
+app.use(function(req, res, next) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS, POST, PUT');
+    res.setHeader('Access-Control-Allow-Headers', 'Origin, Accept, X-Requested-With, Content-Type');
+
+    if (req.method === 'OPTIONS') {
+        return res.sendStatus(200);
+    }
+
+    next();
+});
+
 const imagePath = path.resolve(__dirname, 'static');
 app.use('/images', express.static(imagePath));
 
@@ -26,8 +38,6 @@ app.get('/', function(req, res) {
 });
 
 app.get('/lessons', async function(req, res) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-
     if (!db) {
         res.status(503).json({ error: 'MongoDB is not configured.' });
         return;
@@ -57,19 +67,6 @@ app.get('/lessons', async function(req, res) {
         console.error('Could not read lessons from MongoDB:', error.message);
         res.status(500).json({ error: 'Could not load lessons.' });
     }
-});
-
-app.use('/orders', function(req, res, next) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-
-    if (req.method === 'OPTIONS') {
-        res.setHeader('Access-Control-Allow-Methods', 'POST');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-        res.sendStatus(204);
-        return;
-    }
-
-    next();
 });
 
 app.post('/orders', express.json(), async function(req, res) {
@@ -105,19 +102,6 @@ app.post('/orders', express.json(), async function(req, res) {
         console.error('Could not save order to MongoDB:', error.message);
         res.status(500).json({ error: 'Could not save order.' });
     }
-});
-
-app.use('/lessons/:id', function(req, res, next) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-
-    if (req.method === 'OPTIONS') {
-        res.setHeader('Access-Control-Allow-Methods', 'PUT');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-        res.sendStatus(204);
-        return;
-    }
-
-    next();
 });
 
 app.put('/lessons/:id', express.json(), async function(req, res) {
