@@ -141,7 +141,7 @@ app.put('/lessons/:id', express.json(), async function(req, res) {
         switch (field) {
             case 'subject':
             case 'location':
-            case 'icon':
+            case 'icon': // subject location and icon are grouped as they are all strings
                 return typeof value === 'string' && value.trim() !== '';
             case 'price':
                 return Number.isFinite(value) && value >= 0;
