@@ -1,12 +1,12 @@
 const express = require('express');
 const path = require('path');
-const MongoClient = require('mongodb').MongoClient;
+const { MongoClient } = require('mongodb');
 
 const app = express();
 const port = 3000;
 const mongoUri = process.env.MONGO_URI;
 const databaseName = 'CST3144_M01036986_AfterSchool';
-const db = mongoUri ? new MongoClient(mongoUri).db(databaseName) : null;
+let db;
 
 app.use(function(req, res, next) {
     console.log(new Date().toISOString() + ' ' + req.method + ' ' + req.url);
@@ -25,6 +25,8 @@ app.use(function(req, res, next) {
     next();
 });
 
+app.use(express.json());
+
 const imagePath = path.resolve(__dirname, 'static');
 app.use('/images', express.static(imagePath));
 
@@ -33,137 +35,153 @@ app.use('/images', function(req, res) {
     res.send('Image file not found!');
 });
 
-app.get('/', function(req, res) {
-    res.send('CST3144 backend is running.');
-});
+const client = new MongoClient(mongoUri);
 
-app.get('/lessons', async function(req, res) {
-    if (!db) {
-        res.status(503).json({ error: 'MongoDB is not configured.' });
-        return;
-    }
+async function startServer() {
 
     try {
-        const lessons = await db.collection('lesson').find({}).toArray();
-        const results = lessons.map(function(lesson) {
-            const subject = lesson.subject ?? lesson.topic;
-            const spaces = lesson.spaces ?? lesson.space;
+        await client.connect();
+        console.log('Connected successfully to MongoDB');
+        db = client.db(databaseName);
 
-            // Include the field names used in the coursework's example response.
-            return {
-                id: lesson.id,
-                topic: subject,
-                subject: subject,
-                location: lesson.location,
-                price: lesson.price,
-                space: spaces,
-                spaces: spaces,
-                rating: lesson.rating,
-                icon: lesson.icon
-            };
+        app.get('/', (req, res) => {
+            res.send('CST3144 backend is running.');
         });
-        res.json(results);
-    } catch (error) {
-        console.error('Could not read lessons from MongoDB:', error.message);
-        res.status(500).json({ error: 'Could not load lessons.' });
-    }
-});
 
-app.post('/orders', express.json(), async function(req, res) {
-    if (!db) {
-        res.status(503).json({ error: 'MongoDB is not configured.' });
-        return;
-    }
+        app.get('/lessons', async (req, res, next) => {
+            try {
+                const lessons = await db.collection('lesson').find({}).toArray();
+                const results = lessons.map(function(lesson) {
+                    const subject = lesson.subject ?? lesson.topic;
+                    const spaces = lesson.spaces ?? lesson.space;
 
-    const { firstName, lastName, phone, lessonIDs } = req.body || {};
-    const validName = typeof firstName === 'string' && /^[A-Za-z]+$/.test(firstName) && typeof lastName === 'string' && /^[A-Za-z]+$/.test(lastName);
-    const validPhone = typeof phone === 'string' && /^[0-9]+$/.test(phone);
-    const validLessons = Array.isArray(lessonIDs) && lessonIDs.length > 0 && lessonIDs.every(function(id) {
-        return Number.isSafeInteger(id) && id > 0;
-    });
+                    // Include the field names used in the coursework's example response.
+                    return {
+                        id: lesson.id,
+                        topic: subject,
+                        subject: subject,
+                        location: lesson.location,
+                        price: lesson.price,
+                        space: spaces,
+                        spaces: spaces,
+                        rating: lesson.rating,
+                        icon: lesson.icon
+                    };
+                });
+                res.json(results);
+            } catch (error) {
+                next(error);
+            }
+        });
 
-    if (!validName || !validPhone || !validLessons) {
-        res.status(400).json({ error: 'Provide a valid first name, last name, phone number and lesson IDs.' });
-        return;
-    }
+        app.post('/orders', async (req, res, next) => {
+            const { firstName, lastName, phone, lessonIDs } = req.body || {};
+            const validName = typeof firstName === 'string' && /^[A-Za-z]+$/.test(firstName) && typeof lastName === 'string' && /^[A-Za-z]+$/.test(lastName);
+            const validPhone = typeof phone === 'string' && /^[0-9]+$/.test(phone);
+            const validLessons = Array.isArray(lessonIDs) && lessonIDs.length > 0 && lessonIDs.every(function(id) {
+                return Number.isSafeInteger(id) && id > 0;
+            });
 
-    // The cart contains one lesson ID for each space booked.
-    const order = {
-        name: firstName + ' ' + lastName,
-        phone: phone,
-        lessonIDs: lessonIDs,
-        spaces: lessonIDs.length
-    };
+            if (!validName || !validPhone || !validLessons) {
+                res.status(400).json({ error: 'Provide a valid first name, last name, phone number and lesson IDs.' });
+                return;
+            }
 
-    try {
-        const result = await db.collection('order').insertOne(order);
-        res.status(201).json({ orderId: result.insertedId });
-    } catch (error) {
-        console.error('Could not save order to MongoDB:', error.message);
-        res.status(500).json({ error: 'Could not save order.' });
-    }
-});
+            // The cart contains one lesson ID for each space booked.
+            const order = {
+                name: firstName + ' ' + lastName,
+                phone: phone,
+                lessonIDs: lessonIDs,
+                spaces: lessonIDs.length
+            };
 
-app.put('/lessons/:id', express.json(), async function(req, res) {
-    if (!db) {
-        res.status(503).json({ error: 'MongoDB is not configured.' });
-        return;
-    }
+            try {
+                // to order collection
+                const result = await db.collection('order').insertOne(order);
+                res.status(201).json({ orderId: result.insertedId });
+            } catch (error) {
+                next(error);
+            }
+        });
 
-    const id = Number(req.params.id);
-    if (!/^[0-9]+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) {
-        res.status(400).json({ error: 'Provide a valid lesson ID.' });
-        return;
-    }
+        app.put('/lessons/:id', async (req, res, next) => {
+            const id = Number(req.params.id);
+            if (!/^[0-9]+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) {
+                res.status(400).json({ error: 'Provide a valid lesson ID.' });
+                return;
+            }
     
-    // topic, space i use subject, spaces
+            // topic, space i use subject, spaces
 
-    const changes = req.body;
+            const changes = req.body;
 
-    const fields = Object.keys(changes);
-    const validChanges = fields.length > 0 && fields.every(function(field) {
-        const value = changes[field];
-        // some basic validatuion
-        switch (field) {
-            case 'subject':
-            case 'location':
-            case 'icon': // subject location and icon are grouped as they are all strings
-                return typeof value === 'string' && value.trim() !== '';
-            case 'price':
-                return Number.isFinite(value) && value >= 0;
-            case 'spaces':
-                return Number.isSafeInteger(value) && value >= 0;
-            case 'rating':
-                return Number.isInteger(value) && value >= 0 && value <= 5;
-            default:
-                return false;
-        }
-    });
+            const fields = Object.keys(changes);
+            const validChanges = fields.length > 0 && fields.every(function(field) {
+                const value = changes[field];
+                // some basic validatuion
+                switch (field) {
+                    case 'subject':
+                    case 'location':
+                    case 'icon': // subject location and icon are grouped as they are all strings
+                        return typeof value === 'string' && value.trim() !== '';
+                    case 'price':
+                        return Number.isFinite(value) && value >= 0;
+                    case 'spaces':
+                        return Number.isSafeInteger(value) && value >= 0;
+                    case 'rating':
+                        return Number.isInteger(value) && value >= 0 && value <= 5;
+                    default:
+                        return false;
+                }
+            });
 
-    if (!validChanges) {
-        res.status(400).json({ error: 'Provide a valid subject, location, price, spaces, rating or icon.' });
-        return;
-    }
+            if (!validChanges) {
+                res.status(400).json({ error: 'Provide a valid subject, location, price, spaces, rating or icon.' });
+                return;
+            }
 
-    try {
-        const result = await db.collection('lesson').updateOne({ id: id }, { $set: changes });
+            try {
+                const result = await db.collection('lesson').updateOne({ id: id }, { $set: changes });
 
-        if (result.matchedCount === 0) {
-            res.status(404).json({ error: 'Lesson not found.' });
-            return;
-        }
+                if (result.matchedCount === 0) {
+                    res.status(404).json({ error: 'Lesson not found.' });
+                    return;
+                }
 
-        res.json({ message: 'Lesson updated.' });
+                res.json({ message: 'Lesson updated.' });
+            } catch (error) {
+                next(error);
+            }
+        });
+
+        app.use(function(req, res) {
+            res.status(404).send('File not found!');
+        });
+
+
+        // All errors are passed to this error handler
+        app.use((error, req, res, next) => {
+            if (res.headersSent) {
+                return next(error);
+            }
+
+            console.error(error.message);
+            res.status(error.status || 500).send({ error: 'Server error' });
+        });
+
+        app.listen(port, async function(error) {
+            if (error) {
+                console.error('Could not start Express:', error.message);
+                process.exitCode = 1;
+                await client.close();
+                return;
+            }
+
+            console.log('CST3144 backend listening on port ' + port);
+        });
     } catch (error) {
-        console.error('Could not update lesson in MongoDB:', error.message);
-        res.status(500).json({ error: 'Could not update lesson.' });
+        console.error('Server / DB error, startup failed:', error.message);
     }
-});
+}
 
-app.use(function(req, res) {
-    res.status(404).send('File not found!');
-});
-
-app.listen(port, function() {
-    console.log('CST3144 backend listening on port ' + port);
-});
+startServer();
