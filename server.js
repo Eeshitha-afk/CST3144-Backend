@@ -104,6 +104,38 @@ async function startServer() {
             }
         });
 
+        app.get('/enrolment/:lessonid', async (req, res, next) => {
+            try {
+                const lessonId = parseInt(req.params.lessonid, 10);
+                if (!/^[0-9]+$/.test(req.params.lessonid) || !Number.isSafeInteger(lessonId) || lessonId < 1) {
+                    return res.status(400).send({ error: 'Provide a valid lesson ID.' });
+                }
+
+                const lesson = await db.collection('lesson').findOne({ id: lessonId });
+                if (!lesson) {
+                    return res.status(404).send({ error: 'Lesson not found.' });
+                }
+
+                const orders = await db.collection('order').find({ lessonIDs: lessonId }).toArray();
+                let enrolment = 0;
+
+                // Get one order, count the number of times the lesson ID appears in the order's lessonIDs array, and add that to the enrolment count.
+                // then repeat with another order until all orders have been processed.
+                for (let i = 0; i < orders.length; i++) {
+                    const lessonIDs = orders[i].lessonIDs;
+                    for (let j = 0; j < lessonIDs.length; j++) {
+                        if (lessonIDs[j] === lessonId) {
+                            enrolment++;
+                        }
+                    }
+                }
+
+                res.send({ enrolment: enrolment });
+            } catch (error) {
+                next(error);
+            }
+        });
+
         app.put('/lessons/:id', async (req, res, next) => {
             const id = Number(req.params.id);
             if (!/^[0-9]+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) {
