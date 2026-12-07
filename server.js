@@ -96,6 +96,23 @@ async function startServer() {
             };
 
             try {
+                const spacesNeeded = {};
+                for (const id of lessonIDs) {
+                    spacesNeeded[id] = (spacesNeeded[id] || 0) + 1;
+                }
+
+                for (const id of Object.keys(spacesNeeded)) {
+                    const lesson = await db.collection('lesson').findOne({ id: Number(id) });
+                    if (!lesson) {
+                        return res.status(404).json({ error: 'Lesson not found.' });
+                    }
+
+                    const spaces = lesson.spaces ?? lesson.space;
+                    if (!Number.isSafeInteger(spaces) || spaces < spacesNeeded[id]) {
+                        return res.status(400).json({ error: 'Not enough spaces for lesson ' + id + '.' });
+                    }
+                }
+
                 // to order collection
                 const result = await db.collection('order').insertOne(order);
                 res.status(201).json({ orderId: result.insertedId });
@@ -145,7 +162,11 @@ async function startServer() {
     
             // topic, space i use subject, spaces
 
-            const changes = req.body;
+            const changes = req.body || {};
+            if (typeof changes.spaces === 'number' && changes.spaces < 0) {
+                res.status(400).json({ error: 'Lesson spaces cannot be less than 0.' });
+                return;
+            }
 
             const fields = Object.keys(changes);
             const validChanges = fields.length > 0 && fields.every(function(field) {
@@ -159,7 +180,7 @@ async function startServer() {
                     case 'price':
                         return Number.isFinite(value) && value >= 0;
                     case 'spaces':
-                        return Number.isSafeInteger(value) && value >= 0;
+                        return Number.isSafeInteger(value);
                     case 'rating':
                         return Number.isInteger(value) && value >= 0 && value <= 5;
                     default:
