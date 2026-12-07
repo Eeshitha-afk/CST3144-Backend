@@ -78,9 +78,22 @@ async function startServer() {
         });
 
         app.get('/search', async (req, res, next) => {
-            const { q = '' } = req.query;
+            const { q = '', cart = '' } = req.query;
             if (typeof q !== 'string') {
                 return res.status(400).json({ error: 'Provide a single search term.' });
+            }
+            if (typeof cart !== 'string') {
+                return res.status(400).json({ error: 'Provide one cart list.' });
+            }
+
+            const cartIds = cart === '' ? [] : cart.split(',');
+            const spacesInCart = {};
+            for (const id of cartIds) {
+                const lessonId = Number(id);
+                if (!/^[0-9]+$/.test(id) || !Number.isSafeInteger(lessonId) || lessonId < 1) {
+                    return res.status(400).json({ error: 'Cart must contain comma-separated lesson IDs.' });
+                }
+                spacesInCart[lessonId] = (spacesInCart[lessonId] || 0) + 1;
             }
 
             try {
@@ -90,7 +103,11 @@ async function startServer() {
                     const subject = String(lesson.subject ?? '').toLowerCase();
                     const location = String(lesson.location ?? '').toLowerCase();
                     const price = String(lesson.price ?? '');
-                    const spaces = String(lesson.spaces ?? '');
+                    const cartCount = spacesInCart[lesson.id] || 0;
+                    // Use the spaces shown to this shopper when matching the search.
+                    const spaces = cartCount > 0 && lesson.spaces != null
+                        ? String(lesson.spaces - cartCount)
+                        : String(lesson.spaces ?? '');
 
                     return subject.includes(search) || location.includes(search) || price.includes(search) || spaces.includes(search);
                 });
