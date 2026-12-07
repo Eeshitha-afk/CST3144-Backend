@@ -37,6 +37,27 @@ app.use('/images', function(req, res) {
 
 const client = new MongoClient(mongoUri);
 
+async function getLessons() {
+    const lessons = await db.collection('lesson').find({}).toArray();
+    return lessons.map(function(lesson) {
+        const subject = lesson.subject ?? lesson.topic;
+        const spaces = lesson.spaces ?? lesson.space;
+
+        // Include the field names used in the coursework's example response.
+        return {
+            id: lesson.id,
+            topic: subject,
+            subject: subject,
+            location: lesson.location,
+            price: lesson.price,
+            space: spaces,
+            spaces: spaces,
+            rating: lesson.rating,
+            icon: lesson.icon
+        };
+    });
+}
+
 async function startServer() {
 
     try {
@@ -50,23 +71,28 @@ async function startServer() {
 
         app.get('/lessons', async (req, res, next) => {
             try {
-                const lessons = await db.collection('lesson').find({}).toArray();
-                const results = lessons.map(function(lesson) {
-                    const subject = lesson.subject ?? lesson.topic;
-                    const spaces = lesson.spaces ?? lesson.space;
+                res.json(await getLessons());
+            } catch (error) {
+                next(error);
+            }
+        });
 
-                    // Include the field names used in the coursework's example response.
-                    return {
-                        id: lesson.id,
-                        topic: subject,
-                        subject: subject,
-                        location: lesson.location,
-                        price: lesson.price,
-                        space: spaces,
-                        spaces: spaces,
-                        rating: lesson.rating,
-                        icon: lesson.icon
-                    };
+        app.get('/search', async (req, res, next) => {
+            const { q = '' } = req.query;
+            if (typeof q !== 'string') {
+                return res.status(400).json({ error: 'Provide a single search term.' });
+            }
+
+            try {
+                const search = q.trim().toLowerCase();
+                const lessons = await getLessons();
+                const results = lessons.filter(function(lesson) {
+                    const subject = String(lesson.subject ?? '').toLowerCase();
+                    const location = String(lesson.location ?? '').toLowerCase();
+                    const price = String(lesson.price ?? '');
+                    const spaces = String(lesson.spaces ?? '');
+
+                    return subject.includes(search) || location.includes(search) || price.includes(search) || spaces.includes(search);
                 });
                 res.json(results);
             } catch (error) {
