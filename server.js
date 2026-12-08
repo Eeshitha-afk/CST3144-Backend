@@ -37,8 +37,8 @@ app.use('/images', function(req, res) {
 
 const client = new MongoClient(mongoUri);
 
-async function getLessons() {
-    const lessons = await db.collection('lesson').find({}).toArray();
+async function getLessons(filter = {}) {
+    const lessons = await db.collection('lesson').find(filter).toArray();
     return lessons.map(function(lesson) {
         const subject = lesson.subject ?? lesson.topic;
         const spaces = lesson.spaces ?? lesson.space;
@@ -72,6 +72,38 @@ async function startServer() {
         app.get('/lessons', async (req, res, next) => {
             try {
                 res.json(await getLessons());
+            } catch (error) {
+                next(error);
+            }
+        });
+
+        app.get('/teachers', async (req, res, next) => {
+            try {
+                const teachers = await db.collection('teacher')
+                    .find({}, { projection: { _id: 0 } })
+                    .sort({ id: 1 })
+                    .toArray();
+                res.json(teachers);
+            } catch (error) {
+                next(error);
+            }
+        });
+
+        app.get('/teachers/:id/lessons', async (req, res, next) => {
+            const id = Number(req.params.id);
+            if (!/^[0-9]+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) {
+                return res.status(400).json({ error: 'Provide a valid teacher ID.' });
+            }
+
+            try {
+                const teacher = await db.collection('teacher').findOne({ id: id });
+                if (!teacher) {
+                    return res.status(404).json({ error: 'Teacher not found.' });
+                }
+
+                // Use the teacher's lesson IDs to get the current lesson details.
+                const lessons = await getLessons({ id: { $in: teacher.lessonIDs } });
+                res.json(lessons);
             } catch (error) {
                 next(error);
             }

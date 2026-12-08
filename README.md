@@ -17,6 +17,8 @@ Use `http://localhost:3000` as the base URL when testing locally in Postman.
 | --- | --- |
 | `GET /` | Shows that the server is running. |
 | `GET /lessons` | Returns all lessons from MongoDB. |
+| `GET /teachers` | Returns teachers with their names and assigned lesson IDs. |
+| `GET /teachers/:id/lessons` | Returns the lessons assigned to a teacher by numeric teacher ID. |
 | `POST /orders` | Saves an order and returns its ID with status `201`. |
 | `PUT /lessons/:id` | Takes the lesson's numeric ID and a JSON body with the fields to update. See the current issue below. |
 | `GET /images/Chess_Image.jpeg` | Displays the chess image. |
@@ -47,6 +49,9 @@ To set lesson `1007` to exactly three available spaces, the request is `PUT /les
 ```
 
 Use an ID from `GET /lessons` when testing.
+
+### Teachers
+Send `GET /teachers` in Postman to see the teachers and their numeric IDs. Send `GET /teachers/1/lessons` to see the current lesson records assigned to teacher 1.
 
 ## Demonstrate image middleware
 
